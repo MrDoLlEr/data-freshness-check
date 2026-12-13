@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {checkFreshness} from './freshness.mjs';
+const now=Date.parse('2026-01-02T12:00:00Z');
+const ok='2026-01-02T11:00:00Z';
+test('fresh observation includes age at inclusive threshold',()=>assert.deepEqual(checkFreshness({lastSuccessAt:ok},{now,maxAgeMs:3600000}),{status:'fresh',lastSuccessAt:'2026-01-02T11:00:00.000Z',ageMs:3600000}));
+test('old cached observation is stale after threshold',()=>assert.equal(checkFreshness({lastSuccessAt:ok},{now,maxAgeMs:3599999}).status,'stale'));
+test('missing, invalid, future and date-only observations never report fresh',()=>{for(const ts of [null,'oops','2026-01-02','2026-01-02T12:01:00Z','2026-02-30T10:00:00Z','2026-01-02T11:59:60Z'])assert.equal(checkFreshness({lastSuccessAt:ts},{now}).status,'unknown')});
+test('status exposes only whitelisted fields',()=>assert.deepEqual(Object.keys(checkFreshness({lastSuccessAt:ok,lastError:'private',row:'private'},{now})),['status','lastSuccessAt','ageMs']));
+test('explicit offset normalizes to UTC',()=>assert.equal(checkFreshness({lastSuccessAt:'2026-01-02T14:00:00+03:00'},{now}).lastSuccessAt,'2026-01-02T11:00:00.000Z'));
+test('rejects invalid freshness settings',()=>{for(const bad of [-1,0,Infinity,NaN])assert.throws(()=>checkFreshness({},{maxAgeMs:bad}),RangeError);assert.throws(()=>checkFreshness({},{now:NaN}),RangeError)});
